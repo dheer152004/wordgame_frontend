@@ -177,7 +177,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('flash card remains scrollable with enlarged system text', (
+  testWidgets('flash card fits enlarged text without scrolling', (
     tester,
   ) async {
     final word = ApiWord(
@@ -216,7 +216,9 @@ void main() {
       ),
     );
 
-    expect(find.byType(SingleChildScrollView), findsOneWidget);
+    expect(find.byType(SingleChildScrollView), findsNothing);
+    expect(find.text('Slay'), findsOneWidget);
+    expect(find.text(word.meaning), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

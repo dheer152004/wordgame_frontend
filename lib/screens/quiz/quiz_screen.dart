@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons/lucide_icons.dart';
 
 import '../../models/quiz_models.dart';
 import '../../services/backend_api.dart';
@@ -29,13 +30,13 @@ Future<QuizSubmissionResult?> openQuizModePicker(BuildContext context) async {
             ),
           ),
           ListTile(
-            leading: const Icon(Icons.text_fields_rounded),
+            leading: const Icon(LucideIcons.type),
             title: const Text('Text mode'),
             subtitle: const Text('Answer word-based multiple choice questions'),
             onTap: () => Navigator.of(context).pop(QuizMode.text),
           ),
           ListTile(
-            leading: const Icon(Icons.image_rounded),
+            leading: const Icon(LucideIcons.fileImage),
             title: const Text('Image mode'),
             subtitle: const Text('Identify the word shown in each image'),
             onTap: () => Navigator.of(context).pop(QuizMode.image),

@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons/lucide_icons.dart';
+
 import '../../../models/profile_models.dart';
 import '../../../models/quiz_models.dart';
 import '../../flash_cards_screen.dart';
@@ -27,8 +29,8 @@ class _HomeBottomNavState extends State<HomeBottomNav> {
 
   final List<IconData> _icons = [
     Icons.home_rounded,
-    Icons.grid_view_rounded,
-    Icons.track_changes_rounded,
+    LucideIcons.walletCards,
+    LucideIcons.listChecks,
     Icons.person_outline_rounded,
   ];
 

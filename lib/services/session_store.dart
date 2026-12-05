@@ -106,6 +106,16 @@ class SessionStore {
     await preferences.remove(_userKey);
   }
 
+  static Future<void> clearNonAuthLocalData() async {
+    final preferences = await SharedPreferences.getInstance();
+    final authKeys = {_userKey, _usernameKey};
+    for (final key in preferences.getKeys()) {
+      if (!authKeys.contains(key)) {
+        await preferences.remove(key);
+      }
+    }
+  }
+
   static Future<void> saveLoginUsername(String username) async {
     final preferences = await SharedPreferences.getInstance();
     await preferences.setString(_usernameKey, username);

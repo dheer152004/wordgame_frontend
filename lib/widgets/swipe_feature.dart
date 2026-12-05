@@ -72,6 +72,8 @@ class SwipeCard extends StatelessWidget {
           text: TextSpan(text: word.word, style: wordStyle),
           textDirection: Directionality.of(context),
           textScaler: textScaler,
+          maxLines: 2,
+          ellipsis: '…',
         )..layout(maxWidth: availableTextWidth);
         final meaningHeight = hideMeaning
             ? 0.0
@@ -79,7 +81,15 @@ class SwipeCard extends StatelessWidget {
                 text: TextSpan(text: word.meaning, style: meaningStyle),
                 textDirection: Directionality.of(context),
                 textScaler: textScaler,
+                maxLines: 3,
+                ellipsis: '…',
               )..layout(maxWidth: availableTextWidth)).height;
+        final wordSlotHeight = wordPainter.height
+            .clamp(0.0, height * 0.22)
+            .toDouble();
+        final meaningSlotHeight = meaningHeight
+            .clamp(0.0, height * 0.28)
+            .toDouble();
         final availableImageHeight =
             (height -
                     verticalPadding -
@@ -87,9 +97,9 @@ class SwipeCard extends StatelessWidget {
                     32 -
                     2 -
                     imageSpacing -
-                    wordPainter.height -
+                    wordSlotHeight -
                     6 -
-                    meaningHeight)
+                    meaningSlotHeight)
                 .clamp(0.0, double.infinity)
                 .toDouble();
         final availableImageWidth =
@@ -99,7 +109,7 @@ class SwipeCard extends StatelessWidget {
         final imageSize = (height * 0.72 * imageSizeScale)
             .clamp(80.0, 420.0)
             .clamp(0.0, availableImageWidth)
-            .clamp(0.0, availableImageHeight < 80 ? 80.0 : availableImageHeight)
+            .clamp(0.0, availableImageHeight)
             .toDouble();
 
         return Container(
@@ -143,70 +153,103 @@ class SwipeCard extends StatelessWidget {
                     ),
                   ),
                 ),
-                SingleChildScrollView(
-                  child: Padding(
-                    padding: EdgeInsets.fromLTRB(
-                      horizontalPadding,
-                      verticalPadding,
-                      horizontalPadding,
-                      6,
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Flexible(
-                              child: CategoryPill(
-                                label: word.categoryName,
-                                maxLines: 1,
+                Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    horizontalPadding,
+                    verticalPadding,
+                    horizontalPadding,
+                    6,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Flexible(
+                            child: CategoryPill(
+                              label: word.categoryName,
+                              maxLines: 1,
+                            ),
+                          ),
+                          Row(
+                            children: [
+                              SizedBox(
+                                width: 32,
+                                height: 32,
+                                child: IconButton(
+                                  tooltip: 'Share word',
+                                  onPressed: () => onShareWord(word),
+                                  icon: const Icon(
+                                    Icons.share_outlined,
+                                    size: 18,
+                                  ),
+                                  color: AppThemeColors.textPrimary(context),
+                                  padding: EdgeInsets.zero,
+                                ),
+                              ),
+                              Icon(
+                                isDragging
+                                    ? Icons.swipe_rounded
+                                    : Icons.touch_app_rounded,
+                                color: AppThemeColors.textPrimary(context),
+                                size: 18,
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 2),
+                      Expanded(
+                        child: Center(
+                          child: CardImage(
+                            // Prioritize: images[0] (first image from array) > wordImageUrl (fallback)
+                            // This provides better visual variety by using the primary image
+                            imageUrl: word.images.isNotEmpty
+                                ? word.images.first.imageUrl
+                                : word.wordImageUrl,
+                            size: imageSize,
+                          ),
+                        ),
+                      ),
+                      SizedBox(height: imageSpacing),
+                      SizedBox(
+                        width: double.infinity,
+                        height: wordSlotHeight,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: SizedBox(
+                            width: availableTextWidth,
+                            child: Text(
+                              word.word,
+                              style: wordStyle,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      if (!hideMeaning)
+                        SizedBox(
+                          width: double.infinity,
+                          height: meaningSlotHeight,
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.topLeft,
+                            child: SizedBox(
+                              width: availableTextWidth,
+                              child: Text(
+                                word.meaning,
+                                style: meaningStyle,
+                                maxLines: 3,
+                                overflow: TextOverflow.ellipsis,
                               ),
                             ),
-                            Row(
-                              children: [
-                                SizedBox(
-                                  width: 32,
-                                  height: 32,
-                                  child: IconButton(
-                                    tooltip: 'Share word',
-                                    onPressed: () => onShareWord(word),
-                                    icon: const Icon(
-                                      Icons.share_outlined,
-                                      size: 18,
-                                    ),
-                                    color: AppThemeColors.textPrimary(context),
-                                    padding: EdgeInsets.zero,
-                                  ),
-                                ),
-                                Icon(
-                                  isDragging
-                                      ? Icons.swipe_rounded
-                                      : Icons.touch_app_rounded,
-                                  color: AppThemeColors.textPrimary(context),
-                                  size: 18,
-                                ),
-                              ],
-                            ),
-                          ],
+                          ),
                         ),
-                        const SizedBox(height: 2),
-                        CardImage(
-                          // Prioritize: images[0] (first image from array) > wordImageUrl (fallback)
-                          // This provides better visual variety by using the primary image
-                          imageUrl: word.images.isNotEmpty
-                              ? word.images.first.imageUrl
-                              : word.wordImageUrl,
-                          size: imageSize,
-                        ),
-                        SizedBox(height: imageSpacing),
-                        Text(word.word, style: wordStyle),
-                        const SizedBox(height: 6),
-                        if (!hideMeaning)
-                          Text(word.meaning, style: meaningStyle),
-                      ],
-                    ),
+                    ],
                   ),
                 ),
               ],

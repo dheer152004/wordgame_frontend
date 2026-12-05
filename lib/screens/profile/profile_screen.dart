@@ -7,6 +7,7 @@ import '../../models/profile_models.dart';
 import '../../services/session_store.dart';
 import '../../services/backend_api.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/screen_action_buttons.dart';
 import '../auth/auth_screen.dart';
 import 'widgets/profile_badges_section.dart';
 import 'widgets/profile_edit_dialog.dart';
@@ -135,13 +136,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
-                    'Profile',
-                    style: AppTextStyles.sectionTitle.copyWith(
-                      color: AppThemeColors.textPrimary(context),
-                      fontSize: 17,
+                  AppBackIconButton(
+                    tooltip: 'Back to home',
+                    onPressed: () => Navigator.of(context).maybePop(),
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      'Profile',
+                      style: AppTextStyles.sectionTitle.copyWith(
+                        color: AppThemeColors.textPrimary(context),
+                        fontSize: 17,
+                      ),
                     ),
                   ),
                   IconButton(
@@ -378,6 +385,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     color: AppThemeColors.textSecondary(context),
                   ),
                   onTap: _showPrivacyOptions,
+                ),
+                _divider(context),
+                _ProfileOptionRow(
+                  icon: LucideIcons.trash2,
+                  iconColor: const Color(0xFFE5484D),
+                  title: 'Delete local data',
+                  titleColor: const Color(0xFFE5484D),
+                  onTap: _showDeleteLocalDataDialog,
                 ),
                 _divider(context),
                 _ProfileOptionRow(
@@ -858,6 +873,54 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ],
       ),
     );
+  }
+
+  Future<void> _showDeleteLocalDataDialog() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete local data?'),
+        content: const Text(
+          'This will remove saved app data and cached content from this '
+          'device. Your sign-in information and online account data will be '
+          'kept.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            style: TextButton.styleFrom(
+              foregroundColor: Theme.of(dialogContext).colorScheme.error,
+            ),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true) {
+      return;
+    }
+
+    try {
+      await SessionStore.clearNonAuthLocalData();
+      if (!mounted) {
+        return;
+      }
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Local data deleted.')));
+    } catch (error) {
+      if (!mounted) {
+        return;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Unable to delete local data: $error')),
+      );
+    }
   }
 
   Future<void> _showDeleteAccountDialog() async {
