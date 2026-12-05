@@ -2,10 +2,10 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
-import '../../../../services/backend_api.dart';
+import '../../../../services/profile_avatar_cache.dart';
 import '../../../../theme/app_theme.dart';
 
-class ProfileAvatarPreview extends StatelessWidget {
+class ProfileAvatarPreview extends StatefulWidget {
   final String avatarUrl;
   final double size;
 
@@ -16,11 +16,35 @@ class ProfileAvatarPreview extends StatelessWidget {
   });
 
   @override
+  State<ProfileAvatarPreview> createState() => _ProfileAvatarPreviewState();
+}
+
+class _ProfileAvatarPreviewState extends State<ProfileAvatarPreview> {
+  late Future<Uint8List>? _avatarBytesFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _avatarBytesFuture = _loadAvatar(widget.avatarUrl);
+  }
+
+  @override
+  void didUpdateWidget(covariant ProfileAvatarPreview oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.avatarUrl != widget.avatarUrl) {
+      _avatarBytesFuture = _loadAvatar(widget.avatarUrl);
+    }
+  }
+
+  Future<Uint8List>? _loadAvatar(String url) =>
+      url.trim().isEmpty ? null : ProfileAvatarCache.load(url);
+
+  @override
   Widget build(BuildContext context) {
     return Center(
       child: Container(
-        width: size,
-        height: size,
+        width: widget.size,
+        height: widget.size,
         decoration: BoxDecoration(
           color: AppThemeColors.challengeCard(context),
           shape: BoxShape.circle,
@@ -34,9 +58,9 @@ class ProfileAvatarPreview extends StatelessWidget {
           border: Border.all(color: AppThemeColors.divider(context)),
         ),
         child: ClipOval(
-          child: avatarUrl.isNotEmpty
+          child: _avatarBytesFuture != null
               ? FutureBuilder<Uint8List>(
-                  future: BackendApi.instance.fetchAvatarBytes(avatarUrl),
+                  future: _avatarBytesFuture,
                   builder: (context, snapshot) {
                     if (snapshot.connectionState == ConnectionState.waiting) {
                       return const Center(
@@ -51,16 +75,16 @@ class ProfileAvatarPreview extends StatelessWidget {
                     if (snapshot.hasData) {
                       return Image.memory(
                         snapshot.data!,
-                        key: ValueKey(avatarUrl),
+                        key: ValueKey(widget.avatarUrl),
                         fit: BoxFit.cover,
                       );
                     }
 
                     return Image.network(
-                      avatarUrl,
-                      key: ValueKey('fallback-$avatarUrl'),
-                      width: size,
-                      height: size,
+                      widget.avatarUrl,
+                      key: ValueKey('fallback-${widget.avatarUrl}'),
+                      width: widget.size,
+                      height: widget.size,
                       fit: BoxFit.cover,
                       webHtmlElementStrategy: WebHtmlElementStrategy.prefer,
                       errorBuilder: (_, _, _) => Icon(

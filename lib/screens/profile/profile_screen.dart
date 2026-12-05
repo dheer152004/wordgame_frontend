@@ -878,27 +878,81 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Future<void> _showDeleteLocalDataDialog() async {
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Delete local data?'),
-        content: const Text(
-          'This will remove saved app data and cached content from this '
-          'device. Your sign-in information and online account data will be '
-          'kept.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            style: TextButton.styleFrom(
-              foregroundColor: Theme.of(dialogContext).colorScheme.error,
+      builder: (dialogContext) {
+        final errorColor = Theme.of(dialogContext).colorScheme.error;
+        return ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 440),
+          child: AlertDialog(
+            backgroundColor: AppThemeColors.surface(dialogContext),
+            surfaceTintColor: Colors.transparent,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(20),
+              side: BorderSide(color: AppThemeColors.divider(dialogContext)),
             ),
-            child: const Text('Delete'),
+            titlePadding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
+            contentPadding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+            actionsPadding: const EdgeInsets.fromLTRB(20, 8, 20, 18),
+            title: Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(9),
+                  decoration: BoxDecoration(
+                    color: errorColor.withAlpha(24),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Icon(LucideIcons.trash2, color: errorColor, size: 19),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    'Delete local data?',
+                    style: TextStyle(
+                      color: AppThemeColors.textPrimary(dialogContext),
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            content: Text(
+              'Saved app data and cached content will be removed from this '
+              'device. Your sign-in information and online account will stay.',
+              style: TextStyle(
+                color: AppThemeColors.textSecondary(dialogContext),
+                fontSize: 14,
+                height: 1.45,
+              ),
+            ),
+            actions: [
+              OutlinedButton(
+                onPressed: () => Navigator.of(dialogContext).pop(false),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppThemeColors.textPrimary(dialogContext),
+                  side: BorderSide(
+                    color: AppThemeColors.divider(dialogContext),
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.of(dialogContext).pop(true),
+                style: FilledButton.styleFrom(
+                  backgroundColor: errorColor,
+                  foregroundColor: Theme.of(dialogContext).colorScheme.onError,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                child: const Text('Delete'),
+              ),
+            ],
           ),
-        ],
-      ),
+        );
+      },
     );
 
     if (confirmed != true) {
