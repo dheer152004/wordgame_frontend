@@ -36,12 +36,16 @@ class RegisterScreen extends StatelessWidget {
             label: 'Username',
             icon: Icons.person_outline_rounded,
             textInputAction: TextInputAction.next,
+            autovalidateMode: AutovalidateMode.onUserInteraction,
             validator: (value) {
               if (value == null || value.trim().length < 3) {
                 return 'Username must be at least 3 characters.';
               }
               if (value.trim().length > 20) {
                 return 'Username must be 20 characters or fewer.';
+              }
+              if (!RegExp(r'^[a-z0-9]+$').hasMatch(value)) {
+                return 'Username can only contain lowercase letters and numbers.';
               }
               return null;
             },
@@ -83,9 +87,13 @@ class RegisterScreen extends StatelessWidget {
             icon: Icons.lock_outline_rounded,
 
             obscureText: true,
+            autovalidateMode: AutovalidateMode.onUserInteraction,
             validator: (value) {
               if (value == null || value.length < 6) {
                 return 'Password must be at least 6 characters.';
+              }
+              if (RegExp(r'\s').hasMatch(value)) {
+                return 'Password cannot contain spaces.';
               }
               return null;
             },
@@ -210,6 +218,7 @@ class _InputField extends StatefulWidget {
   final TextInputType keyboardType;
   final TextInputAction textInputAction;
   final bool obscureText;
+  final AutovalidateMode? autovalidateMode;
 
   const _InputField({
     required this.controller,
@@ -219,6 +228,7 @@ class _InputField extends StatefulWidget {
     this.keyboardType = TextInputType.text,
     this.textInputAction = TextInputAction.done,
     this.obscureText = false,
+    this.autovalidateMode,
   });
 
   @override
@@ -242,6 +252,7 @@ class _InputFieldState extends State<_InputField> {
       textInputAction: widget.textInputAction,
       obscureText: _obscurePassword,
       validator: widget.validator,
+      autovalidateMode: widget.autovalidateMode,
       style: const TextStyle(color: Color(0xFF0F172A)),
       decoration: InputDecoration(
         labelText: widget.label,
