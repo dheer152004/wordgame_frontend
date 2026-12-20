@@ -723,17 +723,19 @@ class _QuizCard extends StatelessWidget {
           if (isImageMode && prompt.imageUrl.isNotEmpty)
             ClipRRect(
               borderRadius: BorderRadius.circular(16),
-              child: Image.network(
-                prompt.imageUrl,
-                width: double.infinity,
-                height: 190,
-                fit: BoxFit.cover,
-                webHtmlElementStrategy: WebHtmlElementStrategy.prefer,
-                errorBuilder: (_, _, _) => Container(
-                  height: 190,
+              child: AspectRatio(
+                aspectRatio: 1,
+                child: ColoredBox(
                   color: AppThemeColors.surfaceAlt(context),
-                  alignment: Alignment.center,
-                  child: const Icon(Icons.broken_image_outlined, size: 42),
+                  child: Image.network(
+                    prompt.imageUrl,
+                    width: double.infinity,
+                    fit: BoxFit.contain,
+                    webHtmlElementStrategy: WebHtmlElementStrategy.prefer,
+                    errorBuilder: (_, _, _) => const Center(
+                      child: Icon(Icons.broken_image_outlined, size: 42),
+                    ),
+                  ),
                 ),
               ),
             )

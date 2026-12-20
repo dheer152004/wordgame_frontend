@@ -16,6 +16,21 @@ For help getting started with Flutter development, view the
 samples, guidance on mobile development, and a full API reference.
 my hu papa
 
+## Development Globe
+
+The experimental globe is available from **Profile > Development > Globe**.
+Country boundaries and land particles use the Natural Earth 1:110m countries
+dataset, which is in the public domain. Use the style selector to switch between
+the particle globe and a green country-filled Earth; both support country
+selection, rotation, and zoom. **Surprise Me** selects from the countries in the
+GeoJSON dataset.
+On web, run or build with `--wasm` so the globe shaders work correctly:
+
+```bash
+flutter run -d chrome --wasm
+flutter build web --wasm
+```
+
 ## Crashlytics setup
 
 Crash reports are enabled for Android and iOS in `lib/main.dart`. Before building

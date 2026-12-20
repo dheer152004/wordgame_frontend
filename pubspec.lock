@@ -214,6 +214,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "6.0.1"
+  flutter_earth_globe:
+    dependency: "direct main"
+    description:
+      name: flutter_earth_globe
+      sha256: "3916bfc7fb36c8d1c5d7851a4ed14eb537c5abef5b25da655d7ddb7076a3227c"
+      url: "https://pub.dev"
+    source: hosted
+    version: "2.3.0"
   flutter_launcher_icons:
     dependency: "direct dev"
     description:

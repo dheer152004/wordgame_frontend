@@ -42,7 +42,7 @@ class HomeScreen extends StatelessWidget {
                     const SizedBox(height: 24),
                     const SizedBox(height: 24),
                     const CategoriesSection(),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 10),
                   ],
                 ),
               ),

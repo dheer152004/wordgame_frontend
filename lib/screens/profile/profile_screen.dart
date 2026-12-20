@@ -18,6 +18,7 @@ import 'widgets/profile_saved_words_section.dart';
 import 'widgets/profile_account_section.dart';
 import 'settings_detail_page.dart';
 import 'streak_calendar_screen.dart';
+import '../globe/globe_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   final UserProfile? user;
@@ -360,6 +361,23 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ),
               ]),
               const SizedBox(height: 16),
+              _sectionLabel(context, 'DEVELOPMENT'),
+              const SizedBox(height: 6),
+              _settingsGroup([
+                _ProfileOptionRow(
+                  icon: LucideIcons.globe,
+                  iconColor: const Color(0xFF42A5F5),
+                  title: 'Globe',
+                  value: 'Development',
+                  trailing: Icon(
+                    LucideIcons.chevronRight,
+                    size: 15,
+                    color: AppThemeColors.textSecondary(context),
+                  ),
+                  onTap: _openGlobe,
+                ),
+              ]),
+              const SizedBox(height: 16),
               _sectionLabel(context, 'MORE'),
               const SizedBox(height: 6),
               _settingsGroup([
@@ -693,6 +711,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
     Navigator.of(
       context,
     ).push(MaterialPageRoute(builder: (_) => const StreakCalendarScreen()));
+  }
+
+  void _openGlobe() {
+    Navigator.of(
+      context,
+    ).push(MaterialPageRoute<void>(builder: (_) => const GlobeScreen()));
   }
 
   Widget _sectionLabel(BuildContext context, String label) {

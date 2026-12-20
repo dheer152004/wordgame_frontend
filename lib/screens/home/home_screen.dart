@@ -583,21 +583,21 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                             },
                             onClear: _clearSearch,
                           ),
-                          const SizedBox(height: 18),
+                          const SizedBox(height: 10),
                         ] else
-                          const SizedBox(height: 4),
+                          const SizedBox(height: 10),
                         WordOfTheDayCard(
                           key: _wordOfTheDayCardKey,
                           onWordTap: _openWordOfTheDay,
                         ),
-                        const SizedBox(height: 32),
+                        const SizedBox(height: 10),
                         RecentCategoriesSection(
                           categories: _recentCategories,
                           onCategoryTap: _openCategory,
                           onSeeAll: _showAllRecentCategories,
                         ),
                         if (_recentCategories.isNotEmpty)
-                          const SizedBox(height: 32),
+                          const SizedBox(height: 8),
                         SizedBox(
                           width: double.infinity,
                           child: CategoriesSection(
@@ -605,7 +605,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                             onCategoryTap: _openCategory,
                           ),
                         ),
-                        const SizedBox(height: 16),
+                        const SizedBox(height: 6),
                       ],
                     ),
                   ),

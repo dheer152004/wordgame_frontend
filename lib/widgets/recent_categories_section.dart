@@ -34,7 +34,7 @@ class RecentCategoriesSection extends StatelessWidget {
                     Icons.history_rounded,
                     color: AppThemeColors.textSecondary(context),
                   ),
-                  const SizedBox(width: 10),
+                  const SizedBox(width: 8),
                   Text(
                     'Recently Explored',
                     style: AppTextStyles.sectionTitle.copyWith(

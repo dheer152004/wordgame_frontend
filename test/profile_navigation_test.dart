@@ -38,6 +38,26 @@ void main() {
     expect(find.text('Open profile'), findsOneWidget);
   });
 
+  testWidgets('globe development feature opens from profile', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final navigatorKey = GlobalKey<NavigatorState>();
+
+    await tester.pumpWidget(
+      MaterialApp(navigatorKey: navigatorKey, home: const ProfileScreen()),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('Globe'));
+    final globeTapTarget = find.ancestor(
+      of: find.text('Globe'),
+      matching: find.byType(InkWell),
+    );
+    final gesture = await tester.startGesture(tester.getCenter(globeTapTarget));
+    await gesture.up();
+
+    expect(navigatorKey.currentState!.canPop(), isTrue);
+  });
+
   testWidgets('canceling local data deletion preserves saved preferences', (
     tester,
   ) async {
