@@ -21,12 +21,13 @@ class _GlobeScreenState extends State<GlobeScreen> {
   late final FlutterEarthGlobeController _controller;
   final math.Random _random = math.Random();
   List<_GlobeDestination> _destinations = [];
-  List<Point> _particlePoints = [];
-  List<_CountryPolygon> _countryPolygons = [];
+  List<List<Point>> _particleLodLayers = [];
+  List<Point> _activeParticlePoints = [];
   Map<String, String> _regionIdByCountryName = {};
   final Map<String, String> _particleRegionIds = {};
+  final Map<String, PointStyle> _baseParticleStyles = {};
   Map<String, dynamic>? _countryGeoJson;
-  double _particleSpacing = 1.7;
+  int _activeParticleLayerCount = 0;
   _GlobeDestination? _selectedDestination;
   String? _selectedCountryName;
   String? _selectedCountryRegionId;
@@ -96,23 +97,35 @@ class _GlobeScreenState extends State<GlobeScreen> {
       _selectedDestination = initialDestination;
       _countryGeoJson = decodedGeoJson;
       _loadCountryRegions(decodedGeoJson);
-      _countryPolygons = polygons;
       _regionIdByCountryName = {
         for (final region in _controller.regions) region.name: region.id,
       };
-      _particleSpacing = _particleSpacingForZoom(_controller.zoom);
-      _particlePoints = _createParticlePoints(
-        polygons,
-        _regionIdByCountryName,
-        spacing: _particleSpacing,
-        zoom: _controller.zoom,
+      _selectedCountryName = initialDestination.name;
+      _selectedCountryRegionId =
+          _regionIdByCountryName[initialDestination.name];
+      _controller.selectRegions(
+        _selectedCountryRegionId == null ? [] : [_selectedCountryRegionId!],
       );
+      final particleField = _ParticleEngine(
+        polygons: polygons,
+        regionIdByCountryName: _regionIdByCountryName,
+        onCountryTap: _selectCountry,
+      ).generate();
+      _particleLodLayers = particleField.layers;
+      _particleRegionIds.addAll(particleField.regionIdByPointId);
+      _baseParticleStyles.addAll(particleField.baseStyleByPointId);
+      _activeParticleLayerCount = _ParticleLodManager.layerCountForZoom(
+        _controller.zoom,
+      );
+      _activeParticlePoints = _pointsForLod(_activeParticleLayerCount);
       if (_isParticleGlobe) {
-        _controller.points.addAll(
-          _particlePointsForCountry(_selectedCountryRegionId),
+        _applyParticleStyles(
+          _activeParticlePoints,
+          _selectedCountryRegionId,
+          zoom: _controller.zoom,
         );
+        _controller.points.addAll(_activeParticlePoints);
       }
-      _controller.addPoint(_destinationPoint(initialDestination));
       if (_controller.isReady) {
         _controller.focusOnCoordinates(
           GlobeCoordinates(
@@ -352,168 +365,86 @@ class _GlobeScreenState extends State<GlobeScreen> {
     );
   }
 
-  List<Point> _createParticlePoints(
-    List<_CountryPolygon> polygons,
-    Map<String, String> regionIdByName, {
-    required double spacing,
-    required double zoom,
-  }) {
+  List<Point> _pointsForLod(int layerCount) {
     final points = <Point>[];
-    final representedPolygons = <_CountryPolygon>{};
-    final zoomScale = math.pow(2, zoom).toDouble();
-    var pointIndex = 0;
-
-    void addParticle({
-      required double latitude,
-      required double longitude,
-      required _CountryPolygon country,
-      required bool islandMarker,
-    }) {
-      final countryRegionId = regionIdByName[country.countryName];
-      if (countryRegionId == null) return;
-
-      final variation =
-          (math.sin((latitude + 91) * 12.9898 + (longitude + 181) * 78.233) *
-                  43758.5453)
-              .abs() %
-          1;
-      final pointId = 'particle-${pointIndex++}';
-      points.add(
-        Point(
-          id: pointId,
-          coordinates: GlobeCoordinates(latitude, longitude),
-          style: PointStyle(
-            color: Color.lerp(
-              const Color(0xFF8CB5FF),
-              const Color(0xFFFFFFFF),
-              variation * 0.78,
-            )!.withAlpha(150 + (variation * 105).round()),
-            size:
-                (islandMarker
-                    ? 2.2 + variation * 0.5
-                    : 1.1 + variation * 0.45) /
-                zoomScale,
-            transitionDuration: 0,
-            merge: true,
-          ),
-          onTap: () => _selectCountry(countryRegionId, country.countryName),
-        ),
-      );
-      _particleRegionIds[pointId] = countryRegionId;
+    for (var layer = 0; layer < layerCount; layer++) {
+      points.addAll(_particleLodLayers[layer]);
     }
-
-    for (var latitude = -80.0; latitude <= 84; latitude += spacing) {
-      final latitudeRadians = latitude * math.pi / 180;
-      final longitudeSpacing =
-          spacing / math.max(math.cos(latitudeRadians).abs(), 0.35);
-
-      for (
-        var longitude = -180.0;
-        longitude < 180;
-        longitude += longitudeSpacing
-      ) {
-        _CountryPolygon? country;
-        for (final polygon in polygons) {
-          if (polygon.contains(longitude, latitude)) {
-            country = polygon;
-            break;
-          }
-        }
-        if (country == null) continue;
-        representedPolygons.add(country);
-        addParticle(
-          latitude: latitude,
-          longitude: longitude,
-          country: country,
-          islandMarker: false,
-        );
-      }
-    }
-
-    for (final polygon in polygons) {
-      if (representedPolygons.contains(polygon)) continue;
-      final interiorPoint = polygon.findInteriorPoint();
-      if (interiorPoint == null) continue;
-      final longitude = ((interiorPoint.dx + 180) % 360 + 360) % 360 - 180;
-      addParticle(
-        latitude: interiorPoint.dy,
-        longitude: longitude,
-        country: polygon,
-        islandMarker: true,
-      );
-    }
-
     return points;
   }
 
-  void _selectCountry(String regionId, String countryName) {
+  void _selectCountry(String? regionId, String countryName) {
+    final destination = _destinationForCountryName(countryName);
     _selectedCountryRegionId = regionId;
     if (_isParticleGlobe) {
+      _applyParticleStyles(
+        _activeParticlePoints,
+        regionId,
+        zoom: _controller.zoom,
+      );
       _controller.points
         ..removeWhere((point) => point.id.startsWith('particle-'))
-        ..addAll(_particlePointsForCountry(regionId));
+        ..addAll(_activeParticlePoints);
     }
-    _controller.selectRegions([regionId]);
+    _controller.selectRegions(regionId == null ? [] : [regionId]);
     if (!mounted) return;
-    setState(() => _selectedCountryName = countryName);
-  }
-
-  List<Point> _particlePointsForCountry(String? selectedRegionId) {
-    return _particlePoints.map((point) {
-      final regionId = _particleRegionIds[point.id];
-      if (selectedRegionId == null || regionId == selectedRegionId) {
-        return point;
+    setState(() {
+      _selectedCountryName = countryName;
+      if (destination != null) {
+        _selectedDestination = destination;
       }
-      return point.copyWith(
-        style: point.style.copyWith(
-          color: const Color(0xAA52647D),
-          size: point.style.size * 0.55,
-        ),
-      );
-    }).toList();
+    });
   }
 
-  double _particleSpacingForZoom(double zoom) {
-    if (zoom < 0.8) return 1.7;
-    if (zoom < 1.6) return 1.25;
-    if (zoom < 2.4) return 0.95;
-    return 0.7;
+  _GlobeDestination? _destinationForCountryName(String countryName) {
+    for (final destination in _destinations) {
+      if (destination.name == countryName) return destination;
+    }
+    return null;
+  }
+
+  String _flagForCountryName(String countryName) {
+    return _destinationForCountryName(countryName)?.flag ?? '🌐';
+  }
+
+  void _applyParticleStyles(
+    List<Point> points,
+    String? selectedRegionId, {
+    required double zoom,
+  }) {
+    final zoomScale = math.pow(2, zoom).toDouble();
+    for (final point in points) {
+      final baseStyle = _baseParticleStyles[point.id];
+      if (baseStyle == null) {
+        throw StateError('Missing cached style for particle ${point.id}.');
+      }
+      final regionId = _particleRegionIds[point.id];
+      final isSelected =
+          selectedRegionId == null || regionId == selectedRegionId;
+      point.style = baseStyle.copyWith(
+        color: isSelected ? baseStyle.color : const Color(0xAA52647D),
+        size: baseStyle.size / zoomScale * (isSelected ? 1 : 0.55),
+      );
+    }
   }
 
   void _refreshParticleDensity(double zoom, {bool force = false}) {
     if (!_isParticleGlobe || !_countriesLoaded) return;
 
-    final spacing = _particleSpacingForZoom(zoom);
-    if (!force && spacing == _particleSpacing) return;
+    final layerCount = _ParticleLodManager.layerCountForZoom(zoom);
+    if (!force && layerCount == _activeParticleLayerCount) return;
 
-    _particleSpacing = spacing;
-    _particlePoints = _createParticlePoints(
-      _countryPolygons,
-      _regionIdByCountryName,
-      spacing: spacing,
+    _activeParticleLayerCount = layerCount;
+    _activeParticlePoints = _pointsForLod(layerCount);
+    _applyParticleStyles(
+      _activeParticlePoints,
+      _selectedCountryRegionId,
       zoom: zoom,
     );
     _controller.points
       ..removeWhere((point) => point.id.startsWith('particle-'))
-      ..addAll(_particlePointsForCountry(_selectedCountryRegionId));
+      ..addAll(_activeParticlePoints);
     _controller.selectRegions(_controller.selectedRegionIds.toList());
-  }
-
-  Point _destinationPoint(_GlobeDestination destination) {
-    return Point(
-      id: 'destination-highlight',
-      coordinates: GlobeCoordinates(
-        destination.latitude,
-        destination.longitude,
-      ),
-      label: destination.name,
-      isLabelVisible: true,
-      style: const PointStyle(
-        color: Color(0xFFFFD166),
-        size: 5,
-        altitude: 0.04,
-      ),
-    );
   }
 
   void _onGlobeChanged() {
@@ -530,16 +461,13 @@ class _GlobeScreenState extends State<GlobeScreen> {
         .toList();
     if (options.isEmpty) return;
     final destination = options[_random.nextInt(options.length)];
-    setState(() => _selectedDestination = destination);
-    _controller
-      ..removePoint('destination-highlight')
-      ..addPoint(_destinationPoint(destination))
-      ..focusOnCoordinates(
-        GlobeCoordinates(destination.latitude, destination.longitude),
-        animate: true,
-        duration: const Duration(milliseconds: 900),
-        curve: Curves.easeInOutCubic,
-      );
+    _selectCountry(_regionIdByCountryName[destination.name], destination.name);
+    _controller.focusOnCoordinates(
+      GlobeCoordinates(destination.latitude, destination.longitude),
+      animate: true,
+      duration: const Duration(milliseconds: 900),
+      curve: Curves.easeInOutCubic,
+    );
   }
 
   void _toggleRotation() {
@@ -563,6 +491,7 @@ class _GlobeScreenState extends State<GlobeScreen> {
   @override
   Widget build(BuildContext context) {
     final destination = _selectedDestination;
+    final selectedCountryName = _selectedCountryName ?? destination?.name;
     return Scaffold(
       backgroundColor: const Color(0xFF020613),
       body: Stack(
@@ -635,130 +564,127 @@ class _GlobeScreenState extends State<GlobeScreen> {
                   ),
                   const SizedBox(height: 2),
                   Expanded(
-                    child: LayoutBuilder(
-                      builder: (context, constraints) {
-                        final viewportSize = MediaQuery.sizeOf(context);
-                        final screenWidth = viewportSize.width;
-                        final globeVerticalOffset = math.max(
-                          0.0,
-                          (viewportSize.height - constraints.maxHeight) / 2,
-                        );
-                        final radius = math.min(
-                          screenWidth * 0.5,
-                          constraints.maxHeight * 0.48,
-                        );
-                        return OverflowBox(
-                          minWidth: screenWidth,
-                          maxWidth: screenWidth,
-                          alignment: Alignment.center,
-                          child: SizedBox(
-                            width: screenWidth,
-                            height: constraints.maxHeight,
-                            child: Stack(
-                              alignment: Alignment.center,
-                              clipBehavior: Clip.none,
-                              children: [
-                                const Positioned.fill(
-                                  child: CustomPaint(
-                                    painter: _OrbitRingsPainter(alpha: 55),
-                                  ),
-                                ),
-                                DecoratedBox(
-                                  decoration: const BoxDecoration(
-                                    shape: BoxShape.circle,
-                                    gradient: RadialGradient(
-                                      colors: [
-                                        Color(0x263D70D7),
-                                        Color(0x00020613),
-                                      ],
-                                    ),
-                                  ),
-                                  child: SizedBox(
-                                    width: radius * 2.5,
-                                    height: radius * 2.5,
-                                  ),
-                                ),
-                                OverflowBox(
-                                  minWidth: screenWidth,
-                                  maxWidth: screenWidth,
-                                  minHeight: viewportSize.height,
-                                  maxHeight: viewportSize.height,
-                                  alignment: Alignment.topCenter,
-                                  child: Transform.translate(
-                                    offset: Offset(0, -globeVerticalOffset),
-                                    child: SizedBox(
-                                      width: screenWidth,
-                                      height: viewportSize.height,
-                                      child: FlutterEarthGlobe(
-                                        controller: _controller,
-                                        radius: radius,
-                                        onZoomChanged: (zoom) =>
-                                            _refreshParticleDensity(zoom),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                                const Positioned.fill(
-                                  child: IgnorePointer(
+                    child: ClipRect(
+                      child: LayoutBuilder(
+                        builder: (context, constraints) {
+                          final viewportSize = MediaQuery.sizeOf(context);
+                          final screenWidth = viewportSize.width;
+                          final globeVerticalOffset = math.max(
+                            0.0,
+                            (viewportSize.height - constraints.maxHeight) / 2,
+                          );
+                          final radius = math.min(
+                            screenWidth * 0.5,
+                            constraints.maxHeight * 0.48,
+                          );
+                          return OverflowBox(
+                            minWidth: screenWidth,
+                            maxWidth: screenWidth,
+                            alignment: Alignment.center,
+                            child: SizedBox(
+                              width: screenWidth,
+                              height: constraints.maxHeight,
+                              child: Stack(
+                                alignment: Alignment.center,
+                                clipBehavior: Clip.none,
+                                children: [
+                                  const Positioned.fill(
                                     child: CustomPaint(
-                                      painter: _OrbitRingsPainter(alpha: 28),
+                                      painter: _OrbitRingsPainter(alpha: 55),
                                     ),
                                   ),
-                                ),
-                                if ((!_surfaceLoaded || !_countriesLoaded) &&
-                                    _surfaceError == null)
-                                  const CircularProgressIndicator(
-                                    color: Color(0xFF9AB9FF),
-                                  ),
-                                if (_surfaceError != null)
-                                  Container(
-                                    margin: const EdgeInsets.all(28),
-                                    padding: const EdgeInsets.all(16),
-                                    decoration: BoxDecoration(
-                                      color: const Color(0xFF101831),
-                                      borderRadius: BorderRadius.circular(14),
-                                      border: Border.all(
-                                        color: const Color(0xFF334A83),
+                                  DecoratedBox(
+                                    decoration: const BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      gradient: RadialGradient(
+                                        colors: [
+                                          Color(0x263D70D7),
+                                          Color(0x00020613),
+                                        ],
                                       ),
                                     ),
-                                    child: Text(
-                                      _surfaceError!,
-                                      textAlign: TextAlign.center,
-                                      style: const TextStyle(
-                                        color: Color(0xFFF2F6FF),
-                                        fontSize: 13,
+                                    child: SizedBox(
+                                      width: radius * 2.5,
+                                      height: radius * 2.5,
+                                    ),
+                                  ),
+                                  OverflowBox(
+                                    minWidth: screenWidth,
+                                    maxWidth: screenWidth,
+                                    minHeight: viewportSize.height,
+                                    maxHeight: viewportSize.height,
+                                    alignment: Alignment.topCenter,
+                                    child: Transform.translate(
+                                      offset: Offset(0, -globeVerticalOffset),
+                                      child: SizedBox(
+                                        width: screenWidth,
+                                        height: viewportSize.height,
+                                        child: FlutterEarthGlobe(
+                                          controller: _controller,
+                                          radius: radius,
+                                          onZoomChanged: (zoom) =>
+                                              _refreshParticleDensity(zoom),
+                                        ),
                                       ),
                                     ),
                                   ),
-                                if (destination != null)
+                                  const Positioned.fill(
+                                    child: IgnorePointer(
+                                      child: CustomPaint(
+                                        painter: _OrbitRingsPainter(alpha: 28),
+                                      ),
+                                    ),
+                                  ),
+                                  if ((!_surfaceLoaded || !_countriesLoaded) &&
+                                      _surfaceError == null)
+                                    const CircularProgressIndicator(
+                                      color: Color(0xFF9AB9FF),
+                                    ),
+                                  if (_surfaceError != null)
+                                    Container(
+                                      margin: const EdgeInsets.all(28),
+                                      padding: const EdgeInsets.all(16),
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFF101831),
+                                        borderRadius: BorderRadius.circular(14),
+                                        border: Border.all(
+                                          color: const Color(0xFF334A83),
+                                        ),
+                                      ),
+                                      child: Text(
+                                        _surfaceError!,
+                                        textAlign: TextAlign.center,
+                                        style: const TextStyle(
+                                          color: Color(0xFFF2F6FF),
+                                          fontSize: 13,
+                                        ),
+                                      ),
+                                    ),
+                                  if (selectedCountryName != null)
+                                    Positioned(
+                                      left: 20,
+                                      top: constraints.maxHeight * 0.32,
+                                      child: _CountryTag(
+                                        name: selectedCountryName,
+                                        flag: _flagForCountryName(
+                                          selectedCountryName,
+                                        ),
+                                      ),
+                                    ),
                                   Positioned(
                                     right: 20,
-                                    top: constraints.maxHeight * 0.32,
-                                    child: _DestinationTag(
-                                      destination: destination,
+                                    bottom: constraints.maxHeight * 0.18,
+                                    child: _ZoomControls(
+                                      onZoomIn: () => _zoomBy(0.4),
+                                      onZoomOut: () => _zoomBy(-0.4),
                                     ),
                                   ),
-                                if (_selectedCountryName != null)
-                                  Positioned(
-                                    left: 20,
-                                    top: constraints.maxHeight * 0.32,
-                                    child: _CountryTag(
-                                      name: _selectedCountryName!,
-                                    ),
-                                  ),
-                                Positioned(
-                                  right: 20,
-                                  bottom: constraints.maxHeight * 0.18,
-                                  child: _ZoomControls(
-                                    onZoomIn: () => _zoomBy(0.4),
-                                    onZoomOut: () => _zoomBy(-0.4),
-                                  ),
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
-                          ),
-                        );
-                      },
+                          );
+                        },
+                      ),
                     ),
                   ),
                   Row(
@@ -817,6 +743,173 @@ class _GlobeScreenState extends State<GlobeScreen> {
         ],
       ),
     );
+  }
+}
+
+class _ParticleLodManager {
+  static const int layerCount = 16;
+
+  static int layerCountForZoom(double zoom) {
+    if (zoom < 0.8) return 3;
+    if (zoom < 1.6) return 5;
+    if (zoom < 2.4) return 9;
+    return layerCount;
+  }
+}
+
+class _ParticleField {
+  final List<List<Point>> layers;
+  final Map<String, String> regionIdByPointId;
+  final Map<String, PointStyle> baseStyleByPointId;
+
+  const _ParticleField({
+    required this.layers,
+    required this.regionIdByPointId,
+    required this.baseStyleByPointId,
+  });
+}
+
+class _ParticleEngine {
+  static const double _spacing = 0.7;
+  static const double _latitudeBandSize = 2;
+
+  final List<_CountryPolygon> polygons;
+  final Map<String, String> regionIdByCountryName;
+  final void Function(String regionId, String countryName) onCountryTap;
+  final Map<int, List<_CountryPolygon>> _polygonsByLatitudeBand;
+
+  _ParticleEngine({
+    required this.polygons,
+    required this.regionIdByCountryName,
+    required this.onCountryTap,
+  }) : _polygonsByLatitudeBand = _buildLatitudeIndex(polygons);
+
+  static Map<int, List<_CountryPolygon>> _buildLatitudeIndex(
+    List<_CountryPolygon> polygons,
+  ) {
+    final index = <int, List<_CountryPolygon>>{};
+    for (final polygon in polygons) {
+      final firstBand = _latitudeBand(polygon.outerRing.minLatitude);
+      final lastBand = _latitudeBand(polygon.outerRing.maxLatitude);
+      for (var band = firstBand; band <= lastBand; band++) {
+        index.putIfAbsent(band, () => []).add(polygon);
+      }
+    }
+    return index;
+  }
+
+  static int _latitudeBand(double latitude) =>
+      ((latitude + 90) / _latitudeBandSize).floor();
+
+  _ParticleField generate() {
+    final layers = List<List<Point>>.generate(
+      _ParticleLodManager.layerCount,
+      (_) => <Point>[],
+    );
+    final regionIdByPointId = <String, String>{};
+    final baseStyleByPointId = <String, PointStyle>{};
+    final representedPolygons = <_CountryPolygon>{};
+    var pointIndex = 0;
+
+    void addParticle({
+      required double latitude,
+      required double longitude,
+      required _CountryPolygon country,
+      required bool islandMarker,
+      required int layer,
+    }) {
+      final regionId = regionIdByCountryName[country.countryName];
+      if (regionId == null) return;
+
+      final variation =
+          (math.sin((latitude + 91) * 12.9898 + (longitude + 181) * 78.233) *
+                  43758.5453)
+              .abs() %
+          1;
+      final pointId = 'particle-${pointIndex++}';
+      final style = PointStyle(
+        color: Color.lerp(
+          const Color(0xFF8CB5FF),
+          const Color(0xFFFFFFFF),
+          variation * 0.78,
+        )!.withAlpha(150 + (variation * 105).round()),
+        size: islandMarker ? 2.2 + variation * 0.5 : 1.1 + variation * 0.45,
+        transitionDuration: 220,
+        merge: true,
+      );
+      layers[layer].add(
+        Point(
+          id: pointId,
+          coordinates: GlobeCoordinates(latitude, longitude),
+          style: style,
+          onTap: () => onCountryTap(regionId, country.countryName),
+        ),
+      );
+      regionIdByPointId[pointId] = regionId;
+      baseStyleByPointId[pointId] = style;
+    }
+
+    var latitudeIndex = 0;
+    for (var latitude = -80.0; latitude <= 84; latitude += _spacing) {
+      final latitudeRadians = latitude * math.pi / 180;
+      final longitudeSpacing =
+          _spacing / math.max(math.cos(latitudeRadians).abs(), 0.35);
+      final candidatePolygons =
+          _polygonsByLatitudeBand[_latitudeBand(latitude)] ?? const [];
+      var longitudeIndex = 0;
+
+      for (
+        var longitude = -180.0;
+        longitude < 180;
+        longitude += longitudeSpacing
+      ) {
+        _CountryPolygon? country;
+        for (final polygon in candidatePolygons) {
+          if (polygon.contains(longitude, latitude)) {
+            country = polygon;
+            break;
+          }
+        }
+        if (country != null) {
+          representedPolygons.add(country);
+          addParticle(
+            latitude: latitude,
+            longitude: longitude,
+            country: country,
+            islandMarker: false,
+            layer: _layerForGridCell(latitudeIndex, longitudeIndex),
+          );
+        }
+        longitudeIndex++;
+      }
+      latitudeIndex++;
+    }
+
+    for (final polygon in polygons) {
+      if (representedPolygons.contains(polygon)) continue;
+      final interiorPoint = polygon.findInteriorPoint();
+      if (interiorPoint == null) continue;
+      final longitude = ((interiorPoint.dx + 180) % 360 + 360) % 360 - 180;
+      addParticle(
+        latitude: interiorPoint.dy,
+        longitude: longitude,
+        country: polygon,
+        islandMarker: true,
+        layer: 0,
+      );
+    }
+
+    return _ParticleField(
+      layers: layers,
+      regionIdByPointId: regionIdByPointId,
+      baseStyleByPointId: baseStyleByPointId,
+    );
+  }
+
+  int _layerForGridCell(int latitudeIndex, int longitudeIndex) {
+    final hash = (latitudeIndex * 73856093) ^ (longitudeIndex * 19349663);
+    return ((hash ^ (hash >> 13)) & 0x7FFFFFFF) %
+        _ParticleLodManager.layerCount;
   }
 }
 
@@ -1011,57 +1104,11 @@ class _GlobeActionButton extends StatelessWidget {
   }
 }
 
-class _DestinationTag extends StatelessWidget {
-  final _GlobeDestination destination;
-
-  const _DestinationTag({required this.destination});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-      decoration: BoxDecoration(
-        color: const Color(0xF2101931),
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: const Color(0xFF3A4D7B)),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x66000000),
-            blurRadius: 16,
-            offset: Offset(0, 5),
-          ),
-        ],
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 9,
-            height: 9,
-            decoration: const BoxDecoration(
-              color: Color(0xFFFF6B6B),
-              shape: BoxShape.circle,
-            ),
-          ),
-          const SizedBox(width: 9),
-          Text(
-            '${destination.flag}  ${destination.name}',
-            style: const TextStyle(
-              color: Color(0xFFF2F6FF),
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class _CountryTag extends StatelessWidget {
   final String name;
+  final String flag;
 
-  const _CountryTag({required this.name});
+  const _CountryTag({required this.name, required this.flag});
 
   @override
   Widget build(BuildContext context) {
@@ -1082,7 +1129,7 @@ class _CountryTag extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(LucideIcons.mapPin, size: 14, color: Color(0xFFFFD166)),
+          Text(flag, style: const TextStyle(fontSize: 14)),
           const SizedBox(width: 7),
           ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 125),
